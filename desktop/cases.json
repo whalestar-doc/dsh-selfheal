@@ -1,0 +1,974 @@
+{
+  "version": 1,
+  "updated": "2026-11-24",
+  "note": "病例字典：patterns 是正则（对日志行匹配），命中一条就报症状+病源+处方。攒法见建院计划.md。规矩：依赖类（node_modules / esbuild 这类）一律只报目录、不自动删改，由主人自己在该目录 pnpm install。 每条都有 human 字段：人必须亲手做的下一步（没有写「无」）。",
+  "cases": [
+    {
+      "id": "ws-bom",
+      "symptom": "工作区打不开 / 新建工作区失败 / JSON parse error",
+      "patterns": [
+        "Unexpected token",
+        "workspace\\.json",
+        "SyntaxError: Unexpected token"
+      ],
+      "cause": "storages\\workspace.json 被存成带 BOM 的 UTF-8，或者写到一半（两个进程同时写）",
+      "fix": "彻底退出 DSH（任务管理器里把整棵进程树都结束——主进程关了渲染进程还活着，一开一关照样往文件里写） → 备份 .dsh\\sessions → 把 workspace.json 另存为 UTF-8 无 BOM → 重启。中途别开 DSH，会写回去",
+      "auto": "doctor.mjs --cure 能自动去 BOM",
+      "source": "BV1abWt68E8P",
+      "human": "无，--cure 自己去 BOM",
+      "steps": [
+        "任务管理器里结束整棵 DSH 进程树（主进程和渲染进程都要），别只关窗口",
+        "先把 storages\\workspace.json 复制一份留底",
+        "用记事本打开，另存为时编码选「UTF-8」——不是「带 BOM 的 UTF-8」",
+        "重开 DSH，看工作区能不能进"
+      ]
+    },
+    {
+      "id": "dup-key",
+      "symptom": "启动就崩 / 反复重启 / 卡在加载",
+      "patterns": [
+        "duplicated mapping key",
+        "failed to parse overlay",
+        "YAMLException"
+      ],
+      "cause": "cordis.patch.yml 里有重复的 key（多插一次插件、手改时贴重了）",
+      "fix": "安全模式起 → 找到重复的那行删掉 → 再正常启动；改前先留一份",
+      "auto": "doctor.mjs --rescue 会指出崩溃日志尾部",
+      "source": "11-19 本地真崩溃 crash-2026-11-19T16-20-55-782Z-host.log",
+      "human": "自己删掉重复那一行（日志会给 yml 行号），改前备份",
+      "steps": [
+        "看最近的 crash 日志末尾，找到 duplicated mapping key 括号里的行号和列号",
+        "打开 profiles\\desktop\\cordis.patch.yml，翻到那一行附近，找出重复的键",
+        "删掉旧的那份、留下后写的那份（先复制整个文件留底）",
+        "不想手改就跑 --rescue --apply，从好快照整份还原"
+      ]
+    },
+    {
+      "id": "port-busy",
+      "symptom": "启动失败 / QQ 连不上 / 端口占用",
+      "patterns": [
+        "EADDRINUSE",
+        "address already in use",
+        "EACCES.*300[01]"
+      ],
+      "cause": "3000/3001 被上一个没退干净的进程占着（NapCat、QQ 插件）",
+      "fix": "查谁占着：netstat -ano | findstr :3000 → 结束那个 PID；或直接跑 napcat-watch.ps1",
+      "auto": "doctor.mjs --fix 会在 3000 不通时拉看门狗；--cure 会把不应答的 node/napcat 进程结束掉（不认得名字的不杀）",
+      "source": "BV1NVWn6tEcr",
+      "human": "看 3000 是哪个进程占的：自己重复启动就关掉一个",
+      "steps": [
+        "开命令行跑 netstat -ano | findstr :3000，记下最后一列 PID",
+        "任务管理器按 PID 找进程：是之前没退干净的 DSH/NapCat 就结束它",
+        "是 NapCat 就先跑 --fix 让看门狗拉起来；看门狗也不起再手动开",
+        "3000 通了再重开 DSH"
+      ]
+    },
+    {
+      "id": "missing-web-dist",
+      "symptom": "插件装了但面板/侧边栏打不开，Web 界面空白",
+      "patterns": [
+        "MODULE_NOT_FOUND",
+        "web[/\\\\]dist",
+        "Cannot find module"
+      ],
+      "cause": "插件包缺少前端构建产物（发布时没带 web/dist），或依赖没装全",
+      "fix": "进插件目录 npm install && npm run build；装不回来就退回上一个版本",
+      "source": "GitHub issue: 包 dsh-ldvh@1.0.0 缺少 web/dist",
+      "human": "重装或重新构建前端产物（dist），或用官方包还原",
+      "steps": [
+        "看日志里缺的完整路径，确认是不是 web\\dist",
+        "别手动造空目录——建了也是空的，白搭",
+        "从安装包修复/重装，或者等插件作者更新",
+        "急用先复制整个目录留底，再动"
+      ]
+    },
+    {
+      "id": "auth-failed",
+      "symptom": "Web authentication failed / 连不上模型",
+      "patterns": [
+        "Web authentication failed",
+        "fetch failed",
+        "ENOTFOUND",
+        "ECONNREFUSED"
+      ],
+      "cause": "网络或代理断了，不是账号问题",
+      "fix": "先探 https://api.deepseek.com/ 通不通；401 是正常的（说明连得上）",
+      "auto": "doctor.mjs 网络科已经会探",
+      "source": "11-20 本次排查",
+      "human": "重新登录 / 换 key——只能人做，别把凭据贴进日志",
+      "steps": [
+        "设置里重新登录 DSH 账号，或重新扫码",
+        "顺手对一眼系统时间（差太多会验签失败）",
+        "重开 DSH 试"
+      ]
+    },
+    {
+      "id": "plugin-rejected",
+      "symptom": "插件显示「异常」/ 升级后启动时被拒载",
+      "patterns": [
+        "peerDependencies",
+        "启动拒载",
+        "compat",
+        "engines"
+      ],
+      "cause": "插件把宿主版本锁死（精确锁 rc 版本），DSH 一升级就被拒",
+      "fix": "看插件 package.json 的 engines.dsh / peerDependencies；找作者新版，或临时降宿主版本",
+      "source": "GitHub issue: peerDependencies 精确锁定宿主 rc 版本",
+      "human": "去插件设置里停用或换版本，别硬留",
+      "steps": [
+        "日志里点名的插件记下来",
+        "Plugins 页面把它关掉",
+        "重开 DSH；还要用就找作者要兼容当前版本的版本"
+      ]
+    },
+    {
+      "id": "session-corrupt",
+      "symptom": "某个会话打不开 / 历史丢了一段",
+      "patterns": [
+        "session.*corrupt",
+        "session\\.jsonl.*zstd",
+        "zstd.*error"
+      ],
+      "cause": "会话文件写到一半（断电、强杀进程）",
+      "fix": "先把 sessions 备份一份；用 undo_scan 扫一遍看能不能修",
+      "auto": "doctor.mjs 会话科会报最近写入时间和大小",
+      "source": "11-09 那次丢会话",
+      "human": "把坏会话文件挪出 sessions 目录（别删），再开新会话",
+      "steps": [
+        "整个 sessions 目录复制一份留底（别先动）",
+        "用 DSH 里的扫描工具看是哪个会话文件坏（undo_scan）",
+        "坏的先隔离，别硬修——历史丢了从备份拿"
+      ]
+    },
+    {
+      "id": "json-half",
+      "symptom": "启动报 Unexpected token / 插件登记文件无效",
+      "patterns": [
+        "Unexpected token .* JSON",
+        "is not valid JSON",
+        "JSON at position"
+      ],
+      "cause": "插件登记文件被写成半截（装到一半关软件、断网、两个插件同时写）",
+      "fix": "安全模式禁掉第三方插件 → 重启 → 再一个个开回来",
+      "auto": "对应 undo_safe_mode",
+      "source": "BV11n4w6DEmK",
+      "human": "手工补完或整份重写；补不回来就还原备份，别猜",
+      "steps": [
+        "日志里找到坏的是哪个 json 文件",
+        "跑 --cure：它会从 backup\\时间戳\\ 里找最近一份同名旧版还原，坏的先存现场",
+        "一份备份都没有就别猜着补，照下面人要做的那步手工补"
+      ]
+    },
+    {
+      "id": "host-api-removed",
+      "symptom": "插件装完没生效 / 「组件启用失败」/ Plugins 页面里未激活",
+      "patterns": [
+        "does not provide an export named",
+        "组件启用失败",
+        "SyntaxError.*dsh-llm",
+        "SyntaxError.*does not provide"
+      ],
+      "cause": "插件入口 import 了宿主已移除的导出（例：DSH 0.2.2-rc.5 移除 assertUsableApiKey），ESM 在模块链接阶段就抛 SyntaxError",
+      "fix": "插件侧去掉那个 import，换成本地同名实现或新 API（DSH 升级指南迁移步骤）；devDependencies 锁旧版会漏掉这种崩",
+      "source": "Duskriver/dsh-opencode-go#111",
+      "human": "把插件升到适配当前宿主 API 的版本，或临时停用",
+      "steps": [
+        "日志里记下点名的包名和 export 名",
+        "把那个插件降回上一个能用的版本",
+        "或者先禁用，等作者补上新版"
+      ]
+    },
+    {
+      "id": "verify-verbatim",
+      "symptom": "「已有 Harness 接入无法验证」/ 接入校验失败",
+      "patterns": [
+        "已有 Harness 接入无法验证",
+        "installation\\.json\\.line",
+        "verbatim"
+      ],
+      "cause": "cordis.patch.yml 被重新序列化过，和 installation.json 里记的那行不再逐字相同，校验按字面比对就失败",
+      "fix": "别手改那段的格式；从备份恢复同一份 patch，或让写入方一次写完不重排",
+      "source": "try2love/codex-mobile-bridge#244",
+      "human": "人工翻原话核对，AI 说「我记得」不算",
+      "steps": [
+        "确认是不是开了逐字校验/严格比对",
+        "关掉或放宽再试一次",
+        "还报就把整段日志发出来再看"
+      ]
+    },
+    {
+      "id": "preset-parent-crash",
+      "symptom": "自定义预设一加载宿主就崩 / 报 parent",
+      "patterns": [
+        "Cannot read properties of undefined \\(reading 'parent'\\)",
+        "reading 'parent'"
+      ],
+      "cause": "自定义 composition 的形状在宿主版本之间变了（例 0.2.1→0.2.2-alpha.2），某一行在挂载时拿到 undefined",
+      "fix": "对照该版本宿主自带的标准 preset（web-app 的 standard.patch.yml）逐行比，把对不上的那行改掉或去掉",
+      "source": "fractalsynapse/dsh-chapters#445",
+      "human": "手改 preset 的 parent 指向，改前备份",
+      "steps": [
+        "看是不是自定义预设的 parent 指到了一个不存在的预设",
+        "打开那个预设文件，把 parent 改成现有预设，或删掉这行",
+        "重开 DSH"
+      ]
+    },
+    {
+      "id": "row-never-started",
+      "symptom": "预设/组合里某插件「声明了却没启动」",
+      "patterns": [
+        "never started",
+        "DECLARED BUT BROKEN",
+        "never activates"
+      ],
+      "cause": "那一行能解析但插件没激活——包的导出/入口在新宿主里变了，或启动需要组合没给的东西",
+      "fix": "看该包在新宿主的 exports/入口；对不上就换版本，或从组合里摘掉",
+      "source": "fractalsynapse/dsh-chapters#445",
+      "human": "手改登记行（补全或删掉），看清单能不能加载",
+      "steps": [
+        "日志里找 DECLARED BUT BROKEN，点名的那个 tool",
+        "Plugins 页面先禁用对应插件",
+        "把日志发给作者"
+      ]
+    },
+    {
+      "id": "theme-frame-null",
+      "symptom": "主题/背景装上不显示 / 界面空白但能操作",
+      "patterns": [
+        "findAppFrame",
+        "display: contents",
+        "返回 null"
+      ],
+      "cause": "新版本给界面套了一层 display: contents 包装，主题插件按老结构找容器（findAppFrame）拿到 null",
+      "fix": "主题插件按新 DOM 改选择器；先关掉那个主题确认是不是它",
+      "source": "ymh0000123/dsh-theme-endfield#45",
+      "human": "先停用主题插件，确认是它再去改 CSS",
+      "steps": [
+        "先换回默认主题",
+        "把刚装的皮肤插件关掉",
+        "重开 DSH 看还 null 不"
+      ]
+    },
+    {
+      "id": "layout-overlap",
+      "symptom": "右边栏打不开 / 按钮被盖住 / 布局错位",
+      "patterns": [
+        "覆盖.*右边栏",
+        "右边栏.*位置",
+        "z-index",
+        "侧边栏入口不可见"
+      ],
+      "cause": "主题或 UI 插件把操作栏挪了位、层级压住，右侧入口被覆盖",
+      "fix": "先停用最近装的主题/UI 插件确认；再看它注入的 CSS 的 z-index 和定位",
+      "source": "webkubor/dsh-bloom-theme#142、Ychris12138/dsh-usage-stats#174",
+      "human": "自己调两边 z-index / 定位，改完刷新看",
+      "steps": [
+        "先缩小窗口、刷新页面，看是否还在",
+        "最近装的界面插件逐个关，关到不重叠就是它",
+        "把哪个插件、什么窗口大小记下来发作者"
+      ]
+    },
+    {
+      "id": "eperm-procgroup",
+      "symptom": "Windows 上判断进程组出错 / 插件报 EPERM",
+      "patterns": [
+        "EPERM.*process group",
+        "groupAlive",
+        "EPERM"
+      ],
+      "cause": "Windows 下读进程组被拒（权限/句柄），代码把 EPERM 当成「空进程组」",
+      "fix": "判断进程存活别只看 EPERM；用 tasklist 兜底，或把 EPERM 当「未知」而不是「空」",
+      "source": "gregwebs/agent-vm-images#222",
+      "human": "改代码：EPERM 当「未知」，用 tasklist 兜底判断存活",
+      "steps": [
+        "这条一般不用管：是沙箱在拦进程组操作",
+        "真要跑那个命令，换到工作区目录里执行",
+        "还不行就是权限模式的事，不是坏了"
+      ]
+    },
+    {
+      "id": "runtime-incompatible",
+      "symptom": "插件装了但运行时报版本不兼容 / 启动时提示可能崩",
+      "patterns": [
+        "may cause crashes or data loss",
+        "install a plugin version compatible with this",
+        "engines\\.dsh",
+        "dsh runtime"
+      ],
+      "cause": "插件声明的 DSH 版本（engines.dsh）跟当前运行时对不上，宿主拦住或降级运行",
+      "fix": "看插件 package.json 的 engines.dsh；装对应旧版本或等作者更新；别用 --force 硬上",
+      "source": "v587d/capital-generation#20",
+      "human": "装与当前 DSH 匹配的旧版本，或等作者更新；别 --force",
+      "steps": [
+        "看插件 package.json 的 engines 要什么版本",
+        "对比当前 DSH 版本：差太远就降 DSH 或换插件版本",
+        "别硬装——装了也会被拒载"
+      ]
+    },
+    {
+      "id": "module-not-found",
+      "symptom": "插件加载失败，报 Cannot find module / ERR_MODULE_NOT_FOUND",
+      "patterns": [
+        "Cannot find module",
+        "ERR_MODULE_NOT_FOUND",
+        "Cannot find package",
+        "MODULE_NOT_FOUND"
+      ],
+      "cause": "插件目录被删或改过名、node_modules 里的 junction 断了、依赖没装全",
+      "fix": "看报错里的路径在不在；junction 目标没了就重装该插件；pnpm 装完还缺就删 node_modules 重装",
+      "source": "2026-11-20 实录：插件目录被清理/改名后登记还留着",
+      "note": "不自动修：依赖/目录问题只报路径，由主人自己在该目录 pnpm install",
+      "human": "在该插件目录自己 pnpm install（用 DSH 自带 node），别只拷 node_modules",
+      "steps": [
+        "日志里记下缺的包名",
+        "进报错那个目录重跑 pnpm install",
+        "还缺就是 junction 断了，把那个插件重装一遍（别手删 node_modules）"
+      ]
+    },
+    {
+      "id": "esbuild-native-missing",
+      "symptom": "启动或构建时报 esbuild 平台包缺失 / 版本不匹配",
+      "patterns": [
+        "You installed esbuild for another platform",
+        "@esbuild/win32-x64",
+        "The package \"esbuild\" was not found",
+        "Cannot find module.*esbuild"
+      ],
+      "cause": "node_modules 是从别的机器/别的 Node 版本整个拷过来的，原生二进制对不上",
+      "fix": "在该目录重跑 pnpm install（别只拷 node_modules）；确认用的是 DSH 自带的 Node",
+      "source": "2026-11-20 实录：搬数据根/换机后常见",
+      "note": "不自动修：别拷 node_modules、别手删单包，由主人在该目录重跑 pnpm install（用 DSH 自带的 node）",
+      "human": "在该目录重跑 pnpm install，别拷 node_modules、别手删单包",
+      "steps": [
+        "在报错那个目录重跑 pnpm install",
+        "别从别的机器拷 node_modules，也别手删 @esbuild 下的包",
+        "确认用的是 DSH 自带那个 node",
+        "装完 node -e \"require('esbuild')\" 试一下"
+      ]
+    },
+    {
+      "id": "heap-oom",
+      "symptom": "DSH 卡死或直接退出，日志里有 heap out of memory / 调用栈溢出",
+      "patterns": [
+        "JavaScript heap out of memory",
+        "Maximum call stack size exceeded",
+        "FATAL ERROR: Reached heap limit"
+      ],
+      "cause": "会话太长、一次塞了超大文件或图片，或插件里无限递归",
+      "fix": "先开新会话（别在那个会话里继续）；超大文件切段读；反复就查是哪个插件在递归",
+      "source": "2026-11-20 实录：长会话 + 大图/大日志",
+      "human": "开新会话、别在原会话里继续；超大文件切段读",
+      "steps": [
+        "看崩溃前在干什么：开了超大文件、超长会话，还是插件死循环",
+        "先关掉别的吃内存的程序再试",
+        "长期办法是拆会话、别在一个会话里堆几万条"
+      ]
+    },
+    {
+      "id": "ws-econnreset",
+      "symptom": "QQ 忽然不回消息了，但 DSH 看着正常；日志里 ECONNRESET / socket hang up",
+      "patterns": [
+        "ECONNRESET",
+        "socket hang up",
+        "WebSocket.*closed",
+        "ECONNREFUSED.*3001"
+      ],
+      "cause": "NapCat 掉线或 3001 的 WS 连接断了，插件还以为连着",
+      "fix": "跑 --fix 拉 NapCat（等价 napcat-watch.ps1）；还不行看 QQ 是不是掉了登录",
+      "source": "2026-11-20 实录：重启 DSH 后 QQ 掉线",
+      "human": "先 --fix 拉 NapCat；若 QQ 登录掉了，要你自己扫码",
+      "steps": [
+        "先跑 --fix 拉 NapCat",
+        "看 QQ 是不是掉登录了，掉了你自己扫码",
+        "还断就查 3001 端口有没有人听"
+      ]
+    },
+    {
+      "id": "bundle-dir-missing",
+      "symptom": "DSH 启动崩 / 插件页显示已启用却没反应；日志里 Cannot find package，或 node_modules 下那个目录已经没了",
+      "patterns": [
+        "Cannot find package",
+        "ENOENT.*node_modules.*package\\.json",
+        "bundle.*not (found|installed)",
+        "Cannot find module.*node_modules"
+      ],
+      "cause": "插件清单（dsh.profile.bundles）里还登记着某个包，但 node_modules 里它的目录或 package.json 已经不在了（卸载没摘干净、junction 断了）",
+      "fix": "跑 doctor.mjs --cure：把死条目从清单摘掉（插件文件一个不删），重启 DSH 就能起来；还要那个功能就重装",
+      "auto": "doctor.mjs --cure（值班每天 9 点带 --cure）",
+      "source": "2026-11-20 实录：临时目录造 ghost-plugin，--cure 摘掉并备份 92B",
+      "human": "无（自动摘）；但摘掉的插件你若还要用，得重装一次",
+      "steps": [
+        "跑 --cure：会把清单里指向不存在目录的条目摘掉，插件文件一个不删",
+        "要用那个插件就重装一遍，装完会自己登记回去",
+        "不想自动摘就先复制 profiles\\desktop\\package.json 留底，再手删那一条"
+      ]
+    },
+    {
+      "id": "host-exit-4294967295",
+      "symptom": "DSH 窗口突然全没了、任务栏图标也没了（不是自己关的）；日志里 desktop host exited with 4294967295",
+      "patterns": [
+        "exited with 4294967295",
+        "host exited with -1",
+        "desktop host exited with"
+      ],
+      "cause": "Host 子进程异常退出（-1，不是正常关窗）。常见于某个插件在 host 侧抛了没人接的错，或原生模块崩",
+      "fix": "看 logs\\crash-*-host.log 的 --- error --- 那几行；点名了插件就先去 Plugins 页关掉它再打开；没点名就看是不是刚升级或刚装插件",
+      "auto": "无（只存现场，不替人关插件）",
+      "source": "2026-11-20 实录：crash-2026-11-19T16-12-56-947Z-host.log",
+      "human": "看一眼 crash 日志里点名的插件/包名，告诉我要不要关",
+      "steps": [
+        "打开 crash 目录里的 crash-*-host.log，翻到 --- error --- 那段",
+        "点名的插件去 Plugins 页面关掉",
+        "没点名就想想刚装过什么插件或主题，退回去试"
+      ]
+    },
+    {
+      "id": "typert-service-unavailable",
+      "symptom": "界面能开，但发消息一直转圈 / 控制流断了；控制台报 active Service \"sessionController\" is unavailable",
+      "patterns": [
+        "sessionController\" is unavailable",
+        "typert gateway.*unavailable",
+        "control stream failed: RemoteError"
+      ],
+      "cause": "renderer 和 host 之间的 typert 网关断了——host 刚崩过，或某个插件把请求拦了",
+      "fix": "先重启一次 DSH；反复出现就查最近装的插件是不是拦请求（REQUEST_EXTENSION）",
+      "auto": "无",
+      "source": "2026-11-20 实录：同日 host 崩溃日志里的 renderer console",
+      "human": "重启一次；还这样把最近装的插件名告诉我",
+      "steps": [
+        "先把 DSH 重开一次",
+        "反复出现就查最近装的插件",
+        "都不行看 sessions 目录是不是写满了或没权限"
+      ]
+    },
+    {
+      "id": "dsh-cli-not-on-path",
+      "symptom": "在插件管理器里点安装没反应，报 dsh CLI not found on PATH",
+      "patterns": [
+        "dsh CLI not found on PATH",
+        "CLI not found on PATH"
+      ],
+      "cause": "插件管理器调 dsh 命令行时找不到它——PATH 里没有，或装到了别处",
+      "fix": "用 DSH 自带的 node/pnpm；装插件走 Plugins 页，别手改 package.json 再重启",
+      "auto": "无",
+      "source": "GitHub dsh-web#1588",
+      "human": "告诉我装的是哪个插件，我从命令行替你装",
+      "steps": [
+        "命令行跑 where dsh，确认命令在不在",
+        "不在就用桌面应用的插件页面装，别走命令行",
+        "见 dsh-web#1588"
+      ]
+    },
+    {
+      "id": "virtual-store-max-length",
+      "symptom": "插件装不上，报 ERR_PNPM_VIRTUAL_STORE_DIR_MAX_LENGTH_DIFF",
+      "patterns": [
+        "ERR_PNPM_VIRTUAL_STORE_DIR_MAX_LENGTH_DIFF",
+        "virtual store.*max length"
+      ],
+      "cause": "pnpm 的虚拟存储目录路径太长（换过数据根，或撞了 Windows 长路径限制）",
+      "fix": "把数据根挪短，或在那个目录重跑 pnpm install --force；别手删 node_modules 的一半",
+      "auto": "无",
+      "source": "npm dsh-our-free-model 安装报错",
+      "human": "告诉我你当时怎么装的，我按你的目录重来一遍",
+      "steps": [
+        "这是目录太深，pnpm 的虚拟仓库路径超长",
+        "把项目挪到更浅的路径（比如 D:\\x 下面）",
+        "或者 pnpm config set virtual-store-dir 指到一个短路径"
+      ]
+    },
+    {
+      "id": "unresolved-bundled-pkg",
+      "symptom": "干净安装后起不来，日志报某个包 is not resolved / ERR_MODULE_NOT_FOUND",
+      "patterns": [
+        "is not resolved",
+        "ERR_MODULE_NOT_FOUND",
+        "Cannot find package"
+      ],
+      "cause": "清单 dsh.profile.bundles 里登记着某个包，但 node_modules 里没有它（安装没跑完或被人删过）",
+      "fix": "在该 profile 目录重跑 pnpm install；装不回来就先从清单摘掉",
+      "auto": "doctor.mjs --cure 会把清单里指向不存在目录的条目摘掉（插件文件不删）",
+      "source": "GitHub deepseek-harness Discussion #7542",
+      "human": "先告诉我缺的是哪个包",
+      "steps": [
+        "跑 --cure：会把清单里指向不存在目录的条目摘掉，插件文件不删",
+        "摘完要用就重装那个插件，装完会自己登记回去"
+      ]
+    },
+    {
+      "id": "plugin-export-removed",
+      "symptom": "装了插件后 DSH 启动崩溃循环；日志里某插件 import 了一个已经不存在的 export",
+      "patterns": [
+        "does not provide an export",
+        "Export .* not found",
+        "SyntaxError.*export"
+      ],
+      "cause": "插件依赖的 @deepseek-ai 自带包升级后删了这个导出，插件没跟上版本",
+      "fix": "去 Plugins 页关掉那个插件（或安全模式启动），等作者更新；别硬留着",
+      "auto": "无",
+      "source": "GitHub deepseek-harness Discussion #5864",
+      "human": "看日志里点名的插件，决定关不关",
+      "steps": [
+        "日志里记下包名和它要的那个 export",
+        "把那个包降回旧版，或等作者补",
+        "急用先禁用这个插件"
+      ]
+    },
+    {
+      "id": "profile-recovery-quarantined",
+      "symptom": "启动后插件好像全没了、设置里一个都不剩，但插件文件夹还在；日志里提到 recovery 或 profile 被判损坏",
+      "patterns": [
+        "recovery.*profile",
+        "profile.*(corrupt|damaged|quarantined)",
+        "invalid.*package.*exports",
+        "dsh\\.client.*exports"
+      ],
+      "cause": "某个插件声明了 dsh.client 却没写 exports，启动校验不过，宿主把整份 profile 判成损坏、搬进 recovery 文件夹，再用最小配置起来",
+      "fix": "插件文件一个没删，都在 recovery 里。先找应用数据目录下的 recovery\\profile-*，把 plugins、package.json、cordis.patch.yml 认出来；急着用就先只搬回 package.json + patch，再逐个开插件找那个没写 exports 的",
+      "auto": "doctor.mjs 只报不搬（搬错会连环崩）",
+      "human": "搬回来之前先复制一份；搬回后逐个启用插件，找到声明 dsh.client 却没有 exports 的那个，补一行 exports 或等作者补",
+      "source": "B站 BV1MmWR6AE5u 评论区：0.2.2 里一个包声明 dsh.client 没写 exports，宿主把整份 profile 判损坏搬进 recovery",
+      "steps": [
+        "找应用数据目录下的 recovery\\profile-* 文件夹",
+        "整个复制一份留底，再往里看 plugins / package.json / cordis.patch.yml",
+        "急着用先只搬回 package.json 和 cordis.patch.yml，再逐个开插件",
+        "找到声明了 dsh.client 却没写 exports 的那个，补一行 exports 或等作者补"
+      ]
+    },
+    {
+      "id": "plugin-duplicate-registered",
+      "symptom": "插件冲突 / 同名插件注册两次 / 启动时两个都抢同一个 id",
+      "patterns": [
+        "duplicate.*plugin",
+        "already registered",
+        "duplicate loader entry",
+        "conflicting.*(service|tool).*registered"
+      ],
+      "cause": "同一个插件装了两份（另一个 profile 里还留着旧版），启动时两份都去登记同一个 id",
+      "fix": "先看报错里有没有插件名：有就是装重了或版本不搭；再翻其他 profile 的 package.json 看有没有同名条目，留一份就行",
+      "auto": "无",
+      "human": "确认哪份是新的，把旧 profile 里那条从 bundles 摘掉（不是删文件）",
+      "source": "B站 BV1MmWR6AE5u 评论区：插件矛盾三种来源（装两份 / 版本不搭 / 配置写坏）",
+      "steps": [
+        "翻其他 profile 的 package.json，看有没有同名条目",
+        "确认哪份是新的，旧那份从 bundles 里摘掉（不是删文件）",
+        "重开 DSH 看还冲突不"
+      ]
+    },
+    {
+      "id": "half-loaded-after-install",
+      "symptom": "插件装完，命令行或插件列表里能看到，设置页却看不见；把应用整个重开就好了",
+      "patterns": [
+        "restart.*(to apply|required)",
+        "plugin.*pending.*restart",
+        "not loaded.*restart"
+      ],
+      "cause": "宿主在启动时读一次配置，装完没把宿主整个退干净，界面那半边没重新加载",
+      "fix": "把 DSH 整个退掉（任务管理器里进程树全结束）再打开；别只关窗口",
+      "auto": "doctor.mjs 只报不重启",
+      "human": "退干净再开；开完设置页还没有，才当装坏了",
+      "source": "B站 BV1MmWR6AE5u 评论区：半截生效最容易被当成装坏了",
+      "steps": [
+        "任务管理器里结束整棵 DSH 进程树",
+        "重开",
+        "设置页还是看不见，才当装坏了"
+      ]
+    },
+    {
+      "id": "profile-app-managed-refuse",
+      "symptom": "命令行装插件被拒 / 提示这个 profile 被应用接管",
+      "patterns": [
+        "profile.*managed.*app",
+        "cannot install.*managed",
+        "refused.*profile"
+      ],
+      "cause": "这个 profile 归桌面应用管，命令行直接改它会被拒，防两头打架",
+      "fix": "从应用里的插件页面装；或先确认没有第二个 DSH 进程在管同一个 profile",
+      "auto": "无",
+      "human": "用应用界面装，不要绕过去",
+      "source": "B站 BV1MmWR6AE5u 评论区：被 App 接管的 profile，命令行装会被直接拒绝",
+      "steps": [
+        "从应用里的插件页面装，别用命令行",
+        "先确认没有第二个 DSH 开着占同一个 profile",
+        "还是拒，说明这个 profile 归应用管，只能走界面"
+      ]
+    },
+    {
+      "id": "schedule-session-mismatch",
+      "symptom": "自动化页里提醒全标「已逾期」/ 到点了不投 / schedule_list 返回空",
+      "patterns": [
+        "已逾期",
+        "逾期.*(小时|分钟)",
+        "schedule\\.json",
+        "sessionId"
+      ],
+      "cause": "storages\\schedule.json 里每条提醒的 sessionId 记的是短号（如 45f71102）或别的旧 id，而会话现在叫 session-<uuid>；宿主按完整 id 找会话，找不到就跳过投递，scheduledAt 一直停在过去，界面就标「已逾期」",
+      "fix": "关掉 DSH → 把 schedule.json 里各条 sessionId 改成完整号（session- 加 uuid，从 DSH_SESSION_ID 或 sessions 目录名抄）→ 重开。对不上归属的，删掉在本会话里重建更干净",
+      "auto": "不在 --cure 里做：存储文件宿主还开着，边写边改会被它覆盖回去",
+      "source": "本机 2026-11-20：15:07 重启后 17:30、21:00 两个 cron 没投，8 条 active 全是短号 45f71102",
+      "human": "得关 DSH 才能改；或删了在当前会话里重建",
+      "steps": [
+        "先看 schedule.json 里的 lastDelivery：最后一条投递时间跟今天几点重启对得上，基本就定了",
+        "打开 D:\\deepseek\\dsh-data\\storages\\schedule.json，搜 \"sessionId\"",
+        "跟 echo $env:DSH_SESSION_ID 比对，短号、旧号都换成完整的 session-<uuid>",
+        "先把 DSH 整棵进程树结束（改的时候它开着会写回去），改完再启动",
+        "重开后去「自动化」页看下次计划时间有没有变成未来"
+      ]
+    },
+    {
+      "id": "move-loses-plugins",
+      "symptom": "搬数据根后插件图标消失 / 插件报错 / 计划任务早上不跑 / 配置还指旧地方",
+      "patterns": [
+        "move-report-",
+        "link:[A-Za-z]:[\\\\/]",
+        "junction"
+      ],
+      "cause": "搬家只复制文件：profiles 里 link:/file: 依赖还写旧根；robocopy 把 junction 复制成真目录；Windows 计划任务写死旧根；路径替换大小写敏感、只认三种写法（漏 file:///、混合斜杠、\\\\?\\ 长路径）；搬完没做残留扫描，不知道还剩谁指着旧地方",
+      "fix": "先把 DSH 完全关掉（整棵进程树），再用 D:\\deepseek\\dsh-data\\.dsh\\工作区2\\dsh-move-data\\move-dsh-data.py --src <旧根> --dst <新根> --apply --yes；看报告里 junction / 计划任务 / venv / 残留四段；退出码 2 = 还有文件指旧根，先修再删旧根",
+      "auto": "doctor.mjs 不管搬家；搬家脚本本身半自动（默认 dry-run，--apply 才动手）",
+      "source": "2026-11-20 她说的「搬家那个插件也得优化一下了，之前也这样经常搬着东西不见」",
+      "human": "搬完在 DSH 里点开插件列表看一眼图标，再手动跑一次计划任务确认能起来",
+      "steps": [
+        "先完全关掉 DSH（任务管理器里结束整棵进程树），再跑脚本，否则 dsh_running() 会拦",
+        "先 dry-run：看插件家目录几个（源内/源外）、junction 几个、计划任务几条、pyvenv.cfg 几个",
+        "--apply --yes 真搬，等它跑完",
+        "看报告四段：junction 重建、计划任务改写、venv 要重建、残留列表",
+        "有残留（退出码 2）就逐个改掉或确认可忽略，再删旧根",
+        "用新根启动 DSH：插件、会话、自建计划任务都试一遍"
+      ]
+    },
+    {
+      "id": "session-ingest-413",
+      "symptom": "长会话每轮发消息都被 413 打回：request body exceeds the ingestion cost band；会话再也打不开",
+      "patterns": [
+        "exceeds the ingestion cost band",
+        "IngestBodyTooLargeError",
+        "413: request body exceeds 33554432 bytes"
+      ],
+      "cause": "billion-context 的 32 MiB ingest 硬闸量的是折叠前入站体，全量重发历史的会话一旦越线就在折叠前抛 413",
+      "fix": "调高 billion-context 配置 network.ingestBodyBytes（如 134217728）并 reload 配置",
+      "auto": "无",
+      "source": "GitHub ranxianglei/billion-context #7426",
+      "human": "先决定 ingest 上限放到多大，再改配置重启",
+      "steps": [
+        "找到 billion-context 配置里的 network.ingestBodyBytes",
+        "改成 134217728（128 MiB）",
+        "reload 配置或重启 DSH"
+      ]
+    },
+    {
+      "id": "tls-self-signed-cert",
+      "symptom": "装插件 / 首启装推荐插件失败，日志里 invalid peer certificate、SSLA-Self-Signed-Certificate，pnpm 解析包元数据报错",
+      "patterns": [
+        "invalid peer certificate",
+        "SSLA-Self-Signed-Certificate",
+        "ERR_PNPM_PACKAGE_MANAGER_ADD_RESOLVE_LATEST"
+      ],
+      "cause": "网络中间层（代理 / 杀软 / 镜像）往 TLS 里插了自签证书，pnpm 的证书校验不认",
+      "fix": "换 registry，或关掉 TLS 拦截 / 代理；必要时给 pnpm 配 NODE_EXTRA_CA_CERTS 指到那个证书，或 strict-ssl=false 后重装",
+      "auto": "无",
+      "source": "GitHub dsh-tauri/deepseek-harness-desktop #1598",
+      "human": "先确认是自家代理还是杀软插的证书，别把 strict-ssl=false 当长期方案",
+      "steps": [
+        "看报错里的证书是哪个中间层发的",
+        "换 registry（如官方源）重试",
+        "还不行就关代理 / 杀软的 TLS 拦截，或配 NODE_EXTRA_CA_CERTS"
+      ]
+    },
+    {
+      "id": "web-boot-entry-not-activated",
+      "symptom": "dsh web 重启后停在引导页，插件加载失败：web boot: 1 entry did not activate，控制台带 Failed to load plugins",
+      "patterns": [
+        "web boot: 1 entry did not activate",
+        "Failed to load plugins",
+        "cannot get property \"uiWorkspace\" without inject"
+      ],
+      "cause": "某个 client 插件没在 inject 里声明 uiWorkspace 却直接读 ctx.uiWorkspace，cordis 对未声明依赖的属性读取直接抛错，整个 client 插件 failed",
+      "fix": "先禁用该插件让 web 能起来，再升级到声明了 inject 的版本（临时可给它的 client.js inject 加 'uiWorkspace'）",
+      "auto": "无",
+      "source": "GitHub lij0000-arch/dsh-workspace-migrate #2",
+      "human": "看日志里点名的是哪个插件，决定禁用还是自己补 inject",
+      "steps": [
+        "日志 / 控制台里找 web boot 那行前面点名的插件",
+        "在 cordis.patch.yml 里把它禁用，重启",
+        "升级或给它的 client.js 的 inject 加上 'uiWorkspace'"
+      ]
+    },
+    {
+      "id": "renderer-crashed-is-not-function",
+      "symptom": "用着用着 DSH 窗口整个闪退，主进程报 Desktop renderer exited: crashed，日志里是某个 xxx is not a function",
+      "patterns": [
+        "is not a function",
+        "Desktop renderer exited: crashed",
+        "slot entry crashed in"
+      ],
+      "cause": "插件调了一个它自己版本里不存在的函数（导出被删或没导出），throw 带崩整个 renderer",
+      "fix": "升级该插件到修复版，或先禁用；别指望它自己恢复",
+      "auto": "无",
+      "source": "GitHub Fishsb/dsh-voice-prompt-enhancer #16（prettifyModel is not a function）",
+      "human": "看日志里点名的插件和函数名，决定升级还是禁用",
+      "steps": [
+        "从日志里找 xxx is not a function 的插件名和函数名",
+        "禁用该插件（或安全模式）恢复 DSH",
+        "升级到修复版再启用"
+      ]
+    },
+    {
+      "id": "session-stuck-on-removed-provider",
+      "symptom": "某个会话里模型一直调不通（报 provider 不存在 / 认证失败 / 一直转圈），换成别的模型也不生效，只有重启 DSH 才恢复正常；日志里能看到 applyModel 一类的调用只打了 warn，没有重试",
+      "patterns": [
+        "applyModel",
+        "unknown provider",
+        "provider not found",
+        "no re-apply until process restart",
+        "只在重启后恢复"
+      ],
+      "cause": "会话把 provider / model 的 id 钉在了会话自己的配置里；那个 provider 被删掉或改名之后，切模型这一步失败只 warn 一句、既没写回会话也没排重试，于是会话一直拿旧 id 去调，进程重启重新读配置才纠正",
+      "fix": "把这个会话的 provider/model 重新选一次让它写回（或直接改会话文件里那个字段成现在存在的 id），改完重启 DSH；顺手查一下还有没有别的会话钉在同一个已删的 provider 上",
+      "auto": "半",
+      "source": "GitHub Fei2411/DS-Bot #1937",
+      "human": "先看日志里 applyModel 那一行 warn 的 provider id，确认它是不是已经被删/改名，再动会话文件",
+      "steps": [
+        "日志里搜 applyModel，记下报不存在的 provider id",
+        "对比当前配置里还活着的 provider 列表",
+        "把该会话的 provider 字段改成一个存在的 id（或重选模型）",
+        "重启 DSH，再问一句看是否恢复"
+      ]
+    },
+    {
+      "id": "msys-path-rewrite",
+      "symptom": "在 Git Bash / MSYS 环境下调工具（或让脚本转调 bash），传进去的 Linux 路径被改写成 C:/Program Files/Git/home/xxx，WSL 或远端的路径全部失效，工具报找不到文件",
+      "patterns": [
+        "C:/Program Files/Git/",
+        "MSYS_NO_PATHCONV",
+        "MSYS2_ARG_CONV_EXCL",
+        "path conversion"
+      ],
+      "cause": "MSYS2 会把看起来像 Unix 绝对路径的参数自动翻译成本机路径，/home/xxx 就被拼成了 Git 安装目录下的路径；从别处来的 Linux 路径本来就是给远端/WSL 用的，不该被翻译",
+      "fix": "关掉参数路径转换（MSYS_NO_PATHCONV=1 或 MSYS2_ARG_CONV_EXCL='*'），或者给路径加 // 前缀绕过，或者干脆改走 WSL 原生命令调用",
+      "auto": "半",
+      "source": "GitHub KannaKuron/dsh-gitbash-shell #48",
+      "human": "看报错里那串 C:/Program Files/Git/... 就知道是转换干的，不要以为是文件真丢了",
+      "steps": [
+        "看报错路径是否带 Git 安装目录前缀",
+        "临时加 MSYS_NO_PATHCONV=1 重跑确认",
+        "长期解法：脚本里固定设这个环境变量，或改用 wsl.exe 直接调"
+      ]
+    },
+    {
+      "id": "session-repoint-dup-key",
+      "symptom": "会话搬家后关掉 DSH 再开起不来：crash 日志 failed to parse overlay … cordis.patch.yml / YAMLException: duplicated mapping key；崩两三次后能起来，但插件工具全没了，插件列表只剩 2 条",
+      "patterns": [
+        "duplicated mapping key",
+        "failed to parse overlay",
+        "cordis\\.patch\\.yml",
+        "dsh\\.profile\\.bundles"
+      ],
+      "cause": "session-mover 搬会话时 repoint 是把配置里的旧会话 id 直接换值：cordis.patch.yml 里旧 id 那行（141 行）被换成新 id，而新 id 的映射行本来就有（142 行），两行同一个 key。YAML 解析 fatal，DSH 进崩溃循环；自愈为了能起来，把 package.json 的 dsh.profile.bundles 从 21 条砍成 2 条，又把 patch 换成 661B 最小版，所以后面能开但插件全没",
+      "fix": "先完全关掉 DSH（热加载会回写，改不进去），拿 profiles\\desktop\\cordis.patch.yml.bak-* 或 selfheal\\good 快照做底，删掉同一 session 映射里含旧 id 的那行、只留新 id 一行；把 package.json 的 dsh.profile.bundles 从 selfheal\\good\\<最新>\\package.json 抄回；再重开验证",
+      "auto": "半：doctor.mjs 能指出 crash 尾部；改 patch / bundles 必须人关 DSH 后做",
+      "source": "2026-11-22 本地实测：启011 会话搬家（fce00da8 → 12532c42）后重启连崩，坑本第 46 条",
+      "human": "别把 selfheal 快照里平铺的 workspace.json / config.json 抄进 profile 根目录——那两份是 storages 和 qq-moony 的配置，抄错地方更乱；改完先留着 .bak 别急着删",
+      "steps": [
+        "看今天的 crash 日志最后一条，找 duplicated mapping key 括号里的行号:列号",
+        "打开 profiles\\desktop\\cordis.patch.yml，那一行附近找同名的 session-…: 启代，删掉含旧 id 的那行、保新 id",
+        "查 package.json：dsh.profile.bundles 是不是被砍到 2 条；是就从 selfheal\\good\\<最新时间戳>\\package.json 把整段抄回（dependencies 不用动）",
+        "关着 DSH 写回 → 重开 → 核四样：端口换了没、插件工具回来没、qq-moony 的 sessionId、storages\\schedule.json 的指针"
+      ]
+    },
+    {
+      "id": "probe-taskkill-128",
+      "symptom": "装插件/启动时探测阶段失败：日志里 taskkill 返回 128、被判「进程未确认终止」，安装阶段中止，桌面壳打不开",
+      "patterns": [
+        "taskkill[^\\n]{0,60}128",
+        "未确认终止",
+        "unconfirmed termination"
+      ],
+      "cause": "探测用的 pnpm/node 进程自己先退了，taskkill 对已不存在的进程返回 128，安装脚本把非 0 当成「没杀干净」而中止（推断，未逐行验证）",
+      "fix": "先手动结束残留的 pnpm/node 进程再重试装插件；仍复现就升级 dsh-tauri 修复版",
+      "auto": "无",
+      "source": "GitHub dsh-tauri/deepseek-harness-desktop #1604",
+      "human": "先看报错那行是不是 taskkill 128；是就清残留进程，别反复重装",
+      "steps": [
+        "Get-Process 里找 pnpm/node 残留并结束",
+        "重试装插件",
+        "还失败就等 dsh-tauri 修复版"
+      ]
+    },
+    {
+      "id": "search-provider-pinned",
+      "symptom": "每一次 web_search 都失败；设置里 web.searchProvider 被钉成 deepseek-official，不是自己选的号",
+      "patterns": [
+        "searchProvider",
+        "deepseek-official",
+        "web_search fails"
+      ],
+      "cause": "某个本地网关/integration 把 DSH 的 web.searchProvider 改写成它的官方通道（推断）",
+      "fix": "把 web.searchProvider 改回可用通道；或停用/卸载改写它的那个 integration",
+      "auto": "无",
+      "source": "GitHub yetone/magpie #7479",
+      "human": "先查是谁改的（配置/插件），再决定改回还是卸",
+      "steps": [
+        "看设置里 web.searchProvider 当前值",
+        "改成可用的 provider",
+        "停用刚装的网关类插件再试一次搜索"
+      ]
+    },
+    {
+      "id": "dsh-cmd-handle-lock",
+      "symptom": "官方客户端覆盖安装/升级失败，日志 MoveFileExW 错误 5（拒绝访问），文件是安装目录里的 dsh.cmd",
+      "patterns": [
+        "MoveFileExW",
+        "error 5",
+        "dsh.cmd",
+        "覆盖安装失败"
+      ],
+      "cause": "宿主进程长期持有 dsh.cmd 的只读句柄，升级时文件被占用（推断）",
+      "fix": "完全退出 DSH（含托盘/后台进程）再升级；仍占用就重启电脑后再升",
+      "auto": "无",
+      "source": "GitHub dsh-tauri/deepseek-harness-desktop #1609",
+      "human": "先确认没有 DSH 进程在跑，再点升级",
+      "steps": [
+        "任务管理器结束所有 DSH 相关进程",
+        "重试升级",
+        "仍失败就重启电脑再升"
+      ]
+    },
+    {
+      "id": "recall-conflict-billion-context",
+      "symptom": "装了 dsh-recall-plugin 后，撤回一条消息就发不出新消息；和 billion-context 同时开必现",
+      "patterns": [
+        "dsh-recall-plugin",
+        "撤回.*发不出",
+        "撤回.*无法发送"
+      ],
+      "cause": "两个插件都改消息发送/历史管线，撤回后的补发被上下文处理挡掉（推断）",
+      "fix": "二选一停用；要撤回就停 billion-context，要压缩就停 recall",
+      "auto": "无",
+      "source": "GitHub limbo947/dsh-recall-plugin #38",
+      "human": "看自己更需要哪个，停另一个",
+      "steps": [
+        "禁用 dsh-recall-plugin 重启验证能否发消息",
+        "再启用 billion-context 确认正常",
+        "两个都要就等作者修冲突"
+      ]
+    },
+    {
+      "id": "update-lock-sse-hang",
+      "symptom": "桌面版更新失败，报「desktop update: task inspection timed out」；同时有插件/客户端挂着 SSE 长连接",
+      "patterns": [
+        "task inspection timed out",
+        "desktop update",
+        "SSE",
+        "update lock"
+      ],
+      "cause": "更新要等所有 /api 请求结束，SSE 永不结束，更新锁永远不释放（推断）",
+      "fix": "更新前停掉持有 SSE 的插件/客户端（如 DS Bot live feed），再更新",
+      "auto": "无",
+      "source": "GitHub Fei2411/DS-Bot #2034",
+      "human": "先找哪个插件在跑 SSE，停它再点更新",
+      "steps": [
+        "找正在跑 SSE 的插件（DS Bot live feed 等）",
+        "停掉它",
+        "再点更新"
+      ]
+    },
+    {
+      "id": "prompt-section-no-order",
+      "symptom": "装了某个改 prompt 的插件后每一轮对话都失败；日志 system-prompt/assemble 报注入的 section 缺 order",
+      "patterns": [
+        "system-prompt/assemble",
+        "order",
+        "每轮对话失败"
+      ],
+      "cause": "插件往 system prompt 注入 section 时没写 order，assemble 校验直接拒绝（推断）",
+      "fix": "禁用该插件或升级到补了 order 的版本",
+      "auto": "无",
+      "source": "GitHub yyh-001/dsh-meme #78",
+      "human": "看日志点名的插件，禁用后能聊就禁用，别硬撑",
+      "steps": [
+        "禁用该插件重启",
+        "确认对话恢复",
+        "升级到修复版再启用"
+      ]
+    },
+    {
+      "id": "prepare-lefthook-fail",
+      "symptom": "从源码/本地目录装插件失败，日志 prepare: lefthook install 报错（非 git 仓库或没装 lefthook）",
+      "patterns": [
+        "lefthook install",
+        "prepare",
+        "ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL"
+      ],
+      "cause": "插件 package.json 的 prepare 脚本无条件跑 lefthook install，安装环境不是 git 仓库",
+      "fix": "改用官方发的 npm 包安装；或 pnpm install --ignore-scripts；长期等作者给 prepare 加条件",
+      "auto": "无",
+      "source": "GitHub kenryu42/cc-safety-net #378",
+      "human": "能拿到发版包就用包，别从源码装",
+      "steps": [
+        "改用 npm 包安装而不是源码",
+        "或安装时加 --ignore-scripts",
+        "报给作者让 prepare 加条件"
+      ]
+    },
+    {
+      "id": "fetch-accessor-conflict",
+      "symptom": "启动或首个请求就抛 TypeError: Cannot both specify accessors and a value or writable attribute（globalThis.fetch 被两处同时改）",
+      "patterns": [
+        "Cannot both specify accessors",
+        "globalThis.fetch",
+        "accessor property"
+      ],
+      "cause": "两个插件都对 globalThis.fetch 做 Object.defineProperty 包装：一个定义成 accessor，另一个直接给 value，第二次定义冲突就整条网络链路挂掉",
+      "fix": "查出后装的那个 fetch 包装插件（启动日志或 plugin 列表），禁用它或换不包装 fetch 的版本，别两个都开",
+      "auto": "无",
+      "source": "GitHub hpfs0/dsh-provider-proxy#1（2026-11-24 外勤）",
+      "human": "先看启动日志里谁在 patch fetch，禁掉后装的那个再启",
+      "steps": [
+        "在 profiles\\desktop\\package.json 里找两个都可能改 fetch 的插件（代理类、搜索类最常见）",
+        "逐个禁用后装的那个，重启验证网络是否恢复",
+        "恢复后确认另一条链路（搜索/模型请求）没断"
+      ]
+    },
+    {
+      "id": "plugin-git-hook-eslint",
+      "symptom": "从源码或 bundle 装插件时 prepare 或 git hook preflight 报 eslint 缺失而失败，报错还建议 npm ci，实际跑不通",
+      "patterns": [
+        "preflight",
+        "eslint",
+        "git hook",
+        "npm ci"
+      ],
+      "cause": "插件包没带 eslint，package.json 的 prepare/hook 又无条件调用它，安装环境不是 git 仓库或缺依赖就必然失败",
+      "fix": "装官方发布包而不是源码；非要从源码装就 pnpm install --ignore-scripts，别让 prepare 跑",
+      "auto": "无",
+      "source": "GitHub dingminhua/dsh-ldvh#7（2026-11-24 外勤）",
+      "human": "换官方 npm 包，别从 git 源码装",
+      "steps": [
+        "看报错是不是 prepare / lefthook / eslint",
+        "改用 npm 上的发布包，不要 git 源",
+        "必须用源码时加 --ignore-scripts"
+      ]
+    },
+    {
+      "id": "nvm-pnpm-launcher",
+      "symptom": "Windows 上 node 由 nvm 管理时，市场装插件报 pnpm.exe 启动器错误，但命令行里 pnpm 能正常跑",
+      "patterns": [
+        "pnpm.exe",
+        "NVM",
+        "启动器报错",
+        "spawn pnpm"
+      ],
+      "cause": "市场用绝对路径 spawn pnpm.exe，nvm 的 shim 和真实 pnpm 不在同一目录，spawn 到的是坏 shim",
+      "fix": "用 where pnpm 找到真实可执行的 pnpm，把它所在目录放进 PATH（或用 corepack 固定版本），再重试安装",
+      "auto": "无",
+      "source": "GitHub dsh-market/dsh-market#1302（2026-11-24 外勤）",
+      "human": "先用 where pnpm 看两个路径，指向真实的那个",
+      "steps": [
+        "cmd 里 where pnpm，比较 shim 与真实 pnpm 目录",
+        "把真实目录放 PATH 前面，或 corepack enable",
+        "重开 DSH 再装插件"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Self-heal Clinic",
+    "description": "Read-only health check for the DSH data root, plugin files, recent logs and session folders, plus one automatic pass every day at 18:30."
+  }
+}

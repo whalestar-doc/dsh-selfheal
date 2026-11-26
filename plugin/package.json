@@ -1,0 +1,40 @@
+﻿{
+  "name": "dsh-selfheal",
+  "version": "0.1.1",
+  "description": "自愈体检：一次性检查 DSH 数据根、插件挂载和最近的日志，把问题和修法说清楚，默认只读。",
+  "license": "MIT",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./icon": "./icon.svg",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "locale/*.json",
+    "icon.svg",
+    "cordis.patch.yml"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "plugin",
+    "selfheal",
+    "diagnostics",
+    "health"
+  ],
+  "dsh": {
+    "manifestVersion": 1,
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "engines": {
+    "dsh": ">=0.1.7",
+    "node": ">=22"
+  }
+}

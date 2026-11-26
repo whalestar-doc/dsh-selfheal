@@ -1,0 +1,7 @@
+- insert:
+    - id: selfheal
+      name: dsh-selfheal
+      # 白天巡不巡、几点巡，在这里改（默认每天 18:30，本地时间）：
+      # config:
+      #   dailyAt: "18:30"
+      #   nightly: true
