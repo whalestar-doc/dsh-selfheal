@@ -1,5 +1,12 @@
 DSH 自愈医院 — 给 DeepSeek Harness 做的一台体检机（两份，按需取）
 
+【演示｜60 秒】
+
+[![演示](assets/demo-poster.png)](assets/demo-60s.mp4)
+
+点封面看 60 秒。片子里的每一屏都是真跑出来的：`node doctor.mjs` 的原样输出、真刷出来的报告页（会话 ID 打了码），没有摆出来的假界面。
+
+
 【一、外置体检 DSH-自愈医院-v1.2.zip】
 DSH 起不来的时候它也能跑，双击 setup.bat 就装好，之后每两小时替你把 DSH 查一遍：
 
